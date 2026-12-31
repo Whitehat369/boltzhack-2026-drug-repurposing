@@ -1,0 +1,11 @@
+compound_id,label,smiles,control_class,pmid,doi
+TOY_A1,active,N=C(N)c1ccc(OCCCCCOc2ccc(C(N)=N)cc2)cc1,TEST_FIXTURE,,
+TOY_A2,active,NC(=N)c1ccc2cc(OC(=O)c3ccc(NC(=N)N)cc3)ccc2c1,TEST_FIXTURE,,
+TOY_A3,active,NC(=N)c1ccc(CCCCN)cc1,TEST_FIXTURE,,
+TOY_A4,active,NC(=N)c1ccc(OCCCCN)cc1,TEST_FIXTURE,,
+TOY_A5,active,NCCCCC(NC(=O)c1ccccc1)C(=O)NC(CCCN=C(N)N)C=O,TEST_FIXTURE,,
+TOY_I1,inactive,CC(=O)Oc1ccccc1C(=O)O,TEST_FIXTURE,,
+TOY_I2,inactive,Cn1cnc2c1c(=O)n(C)c(=O)n2C,TEST_FIXTURE,,
+TOY_I3,inactive,CC(C)Cc1ccc(cc1)C(C)C(=O)O,TEST_FIXTURE,,
+TOY_I4,inactive,CC(=O)Nc1ccc(O)cc1,TEST_FIXTURE,,
+TOY_I5,inactive,Cc1cc(NS(=O)(=O)c2ccc(N)cc2)no1,TEST_FIXTURE,,

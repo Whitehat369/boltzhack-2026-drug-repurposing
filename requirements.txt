@@ -1,0 +1,13 @@
+# Tested on Python 3.12 (Linux / Google Colab). Install openbabel via apt if obabel is not on PATH.
+rdkit
+pandas
+numpy
+scipy
+scikit-learn
+matplotlib
+requests
+chembl_webresource_client
+vina>=1.2.5
+meeko>=0.6
+openbabel-wheel
+py3Dmol
