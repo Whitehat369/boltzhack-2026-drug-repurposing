@@ -12,4 +12,5 @@ matplotlib
 requests
 chembl_webresource_client
 meeko>=0.6
+gemmi
 py3Dmol
