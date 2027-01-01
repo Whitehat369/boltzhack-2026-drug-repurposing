@@ -349,9 +349,9 @@ def search_targets(query, check_counts=False):
         tid = t["target_chembl_id"]
         extra = ""
         if check_counts:
-            n = new_client.activity.filter(
+            n = len(new_client.activity.filter(
                 target_chembl_id=tid, standard_type__in=["IC50", "Ki", "Kd"], assay_type="B"
-            ).only(["activity_id"]).count()
+            ).only(["activity_id"]))
             extra = f"  [n_biochem={n}]"
         print(f"  {tid:14s} {t['target_type']:18s} {str(t['organism']):35s} {t['pref_name']}{extra}")
     print("\nIMPORTANT NOTE FOR DENGUE:")
