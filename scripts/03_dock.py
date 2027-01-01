@@ -262,6 +262,91 @@ def safe_heavy_atoms(docked_smiles, fallback_smiles):
     return None, "unavailable"
 
 
+class _VinaCLIRunner:
+    """Fallback wrapper around the official AutoDock Vina CLI binary (e.g. v1.2.7 static Linux binary).
+
+    Used automatically when the Python `vina` bindings are not installed (such as Google Colab
+    running Python 3.13 where PyPI `vina` has no prebuilt wheel).
+    """
+    def __init__(self, binary, seed=42):
+        self.binary = binary
+        self.seed = seed
+        self.receptor = None
+        self.center = None
+        self.box_size = None
+        self._last_pose = ""
+        self._last_score = None
+
+    def set_receptor(self, rigid_pdbqt_filename):
+        self.receptor = rigid_pdbqt_filename
+
+    def compute_vina_maps(self, center, box_size):
+        self.center = [float(x) for x in center]
+        self.box_size = [float(x) for x in box_size]
+
+    def set_ligand_from_string(self, pdbqt_text):
+        self._lig_pdbqt = pdbqt_text
+
+    def dock(self, exhaustiveness=8, n_poses=5):
+        with tempfile.TemporaryDirectory() as d:
+            lig_path = os.path.join(d, "lig.pdbqt")
+            out_path = os.path.join(d, "out.pdbqt")
+            with open(lig_path, "w", encoding="utf-8") as fh:
+                fh.write(self._lig_pdbqt)
+            cmd = [
+                self.binary,
+                "--receptor", self.receptor,
+                "--ligand", lig_path,
+                "--center_x", f"{self.center[0]:.3f}",
+                "--center_y", f"{self.center[1]:.3f}",
+                "--center_z", f"{self.center[2]:.3f}",
+                "--size_x", f"{self.box_size[0]:.1f}",
+                "--size_y", f"{self.box_size[1]:.1f}",
+                "--size_z", f"{self.box_size[2]:.1f}",
+                "--exhaustiveness", str(int(exhaustiveness)),
+                "--num_modes", str(int(n_poses)),
+                "--seed", str(int(self.seed)),
+                "--out", out_path,
+            ]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.exists(out_path):
+                raise RuntimeError((r.stderr or r.stdout or "vina CLI failed").strip()[:120])
+            with open(out_path, encoding="utf-8") as fh:
+                self._last_pose = fh.read()
+        self._last_score = parse_vina_result_score(self._last_pose)
+        if self._last_score is None:
+            raise RuntimeError("No REMARK VINA RESULT found in Vina CLI output")
+
+    def energies(self, n_poses=1):
+        return [[self._last_score, 0.0, 0.0]]
+
+    def poses(self, n_poses=1):
+        return self._last_pose.split("ENDMDL")[0] + "ENDMDL\n" if "ENDMDL" in self._last_pose else self._last_pose
+
+
+def parse_vina_result_score(pdbqt_text):
+    import re
+    m = re.search(r"REMARK\s+VINA\s+RESULT:\s*([+-]?\d+(?:\.\d+)?)", pdbqt_text or "")
+    return float(m.group(1)) if m else None
+
+
+def init_vina(seed=42):
+    """Use Python `vina` bindings if available, else fall back to the `vina` CLI binary on PATH."""
+    import shutil
+    try:
+        from vina import Vina
+        return Vina(sf_name="vina", seed=seed, verbosity=0), "python-vina"
+    except ImportError:
+        vina_bin = shutil.which("vina")
+        if not vina_bin:
+            sys.exit(
+                "Neither Python package 'vina' nor the 'vina' CLI binary was found.\n"
+                "On Linux/Colab Python 3.13, install the official static binary:\n"
+                "  wget -q https://github.com/ccsb-scripps/AutoDock-Vina/releases/download/v1.2.7/vina_1.2.7_linux_x86_64 -O /usr/local/bin/vina && chmod +x /usr/local/bin/vina"
+            )
+        return _VinaCLIRunner(vina_bin, seed=seed), f"vina-cli ({vina_bin})"
+
+
 # ----------------------------------------------------------------------------- docking loop
 def dock_table(rows, name_key, v, args, rec, key_res, key_chain, native_xyz, center, out_csv, pose_dir, tag):
     import pandas as pd
@@ -325,7 +410,6 @@ def main():
     import numpy as np
     import pandas as pd
     from rdkit import Chem
-    from vina import Vina
     from utils import standardize, update_json
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -366,7 +450,8 @@ def main():
     native_xyz = read_pdb_heavy(args.native)[0] if args.native and os.path.exists(args.native) else None
     key_res = set(args.key_residues)
 
-    v = Vina(sf_name="vina", seed=args.seed, verbosity=0)
+    v, vina_backend = init_vina(seed=args.seed)
+    print(f"docking backend: {vina_backend}")
     v.set_receptor(rigid_pdbqt_filename=rec_pdbqt)
     v.compute_vina_maps(center=center.tolist(), box_size=[size] * 3)
 

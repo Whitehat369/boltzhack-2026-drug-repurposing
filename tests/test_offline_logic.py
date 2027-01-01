@@ -143,7 +143,9 @@ def test_step3_chain_aware_contacts_and_csv_schema():
             raise AssertionError("Should have rejected ROOT tag")
         except SystemExit:
             pass
-    print("  [PASS] step 3 chain-aware contacts, fixed CSV schema, rigid PDBQT check")
+    assert m3.parse_vina_result_score("MODEL 1\nREMARK VINA RESULT:   -8.452  0.000  0.000\n") == -8.452
+    assert m3.parse_vina_result_score("MODEL 1\nNO SCORE\n") is None
+    print("  [PASS] step 3 chain-aware contacts, fixed CSV schema, rigid PDBQT check, Vina CLI parser")
 
 
 def test_step5_pmid_and_doi_helpers():
