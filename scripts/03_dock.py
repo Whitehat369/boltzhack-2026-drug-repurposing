@@ -38,20 +38,30 @@ def sh(cmd):
 
 
 def validate_receptor_pdbqt(pdbqt_path):
+    """Strip non-coordinate records (e.g. MODEL/ENDMDL/CONECT/TER emitted by Open Babel)
+    and confirm the receptor contains coordinates with zero flexible torsion tags."""
     bad_tags = []
-    n_atoms = 0
+    kept = []
+    stripped = []
     with open(pdbqt_path, encoding="utf-8") as fh:
         for line in fh:
             if line.startswith(("ROOT", "ENDROOT", "BRANCH", "ENDBRANCH", "TORSDOF")):
                 bad_tags.append(line.strip())
-            elif line.startswith(("ATOM", "HETATM")):
-                n_atoms += 1
-    if n_atoms == 0:
+            elif line.startswith(("ATOM  ", "HETATM")):
+                kept.append(line)
+            elif line.strip():
+                stripped.append(line.split()[0])
+    if not kept:
         sys.exit("Receptor PDBQT is empty - check that Open Babel (obabel) is installed.")
     if bad_tags:
         sys.exit(f"Receptor PDBQT contains illegal flexible torsion tag(s) ({bad_tags[0]}). "
                  "Verify -xr rigid export before running Vina.")
-    return n_atoms
+    if stripped:
+        from collections import Counter
+        with open(pdbqt_path, "w", encoding="utf-8") as fh:
+            fh.writelines(kept)
+        print(f"  stripped non-coordinate receptor PDBQT tags: {dict(Counter(stripped))}")
+    return len(kept)
 
 
 def prep_receptor(pdb, pdbqt):
@@ -310,7 +320,7 @@ class _VinaCLIRunner:
             ]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0 or not os.path.exists(out_path):
-                raise RuntimeError((r.stderr or r.stdout or "vina CLI failed").strip()[:120])
+                raise RuntimeError((r.stderr or r.stdout or "vina CLI failed").strip()[:180])
             with open(out_path, encoding="utf-8") as fh:
                 self._last_pose = fh.read()
         self._last_score = parse_vina_result_score(self._last_pose)
@@ -386,7 +396,7 @@ def dock_table(rows, name_key, v, args, rec, key_res, key_chain, native_xyz, cen
                     fh.write(pose)
                 res["pose_file"] = pose_path
             except Exception as exc:
-                res["status"] = f"vina_failed:{str(exc)[:50]}"
+                res["status"] = f"vina_failed:{str(exc)[:180]}"
         append_result_row(out_csv, res, OUT_COLS)
         el = time.time() - t0
         print(f"  {n}/{len(todo)} {str(r[name_key])[:28]:28s} {res.get('vina_score', 'NA')!s:>7} {res['status']}  "
